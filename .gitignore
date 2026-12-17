@@ -1,0 +1,4 @@
+node_modules/
+.env
+# Elenchi di nomi o link personali: mai nel repo pubblico
+inviti*
