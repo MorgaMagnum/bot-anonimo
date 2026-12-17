@@ -1,62 +1,39 @@
 # Babbo Bot
 
-Bot anonimo per il Secret Santa. Ognuno parla in privato col bot, che scrive in due canali comuni:
+Bot Telegram per il Secret Santa. Ognuno gli scrive in privato e il bot:
 
-- **Chat**: i messaggi del gruppo, salvati senza firma e riscritti con un dizionario per attenuare lo stile di chi scrive.
-- **Consegne**: il bot annuncia "Nome Cognome ha ricevuto il pacco" e tiene un riassunto di pacchi ricevuti, in viaggio e non ancora spediti.
+- riscrive il messaggio con un dizionario, mostra l'anteprima e lo pubblica nel gruppo senza dire chi lo manda;
+- segna i pacchi con due riquadri, "Il pacco è stato spedito a:" e "Il pacco è stato ricevuto da:";
+- annuncia i pacchi ricevuti, con il riassunto di chi lo ha ricevuto e di chi lo ha ancora in transito (anche con `/riassunto`).
 
-Chi spedisce sceglie il destinatario e inserisce il tracking. Chi riceve lo conferma al bot: il corriere non viene controllato in automatico.
-
-Il sito è statico (GitHub Pages), i messaggi stanno su Supabase. Il testo originale non lascia mai il dispositivo: parte solo la versione riscritta, la stessa mostrata nell'anteprima.
+Può usarlo solo chi è nel gruppo. Chiunque nel gruppo può segnare un pacco per chiunque.
 
 ## Messa online
 
-1. Crea un progetto gratuito su [supabase.com](https://supabase.com).
-2. In **SQL Editor** incolla ed esegui tutto `supabase/schema.sql`.
-3. In `config.js` inserisci l'URL del progetto e la chiave **publishable** (o `anon`). È pubblica per natura. Non inserire mai la chiave `secret` o `service_role`.
-4. Pubblica il repo su GitHub, poi **Settings > Pages > Deploy from a branch > main, / (root)**.
-5. In **SQL Editor** crea i link personali, con nome e cognome e l'indirizzo del tuo sito:
+1. In Supabase, **SQL Editor**: esegui `supabase/schema.sql`, poi aggiungi i nomi (non salvarli nel repo):
 
    ```sql
-   select * from create_invites(array['Anna Blu', 'Bruno Re'], 'https://UTENTE.github.io/REPO');
+   insert into deliveries (name) values ('Anna'), ('Bruno');
    ```
 
-   I link compaiono **una volta sola**. Manda a ciascuno il suo in privato e non salvarli nel repo, che è pubblico.
+2. Pubblica la funzione: `npx supabase login`, poi `npx supabase functions deploy bot --project-ref RIFERIMENTO --use-api`.
+3. In **Edge Functions > Secrets** aggiungi `BOT_TOKEN`, il token di BotFather. È una password: solo lì, mai nel repo o in chat.
+4. Apri `https://RIFERIMENTO.supabase.co/functions/v1/bot`: deve rispondere "Bot collegato a Telegram."
+5. Aggiungi il bot al gruppo come amministratore e scrivi `/id` nella chat e nell'argomento (o gruppo) delle consegne. Salva gli ID nei segreti `GROUP_CHAT` e `DELIVERIES_CHAT`.
 
 ## Gestione (SQL Editor)
 
 ```sql
--- Disattivare un link: elimina la persona e lo stato del suo pacco.
--- Per dargliene uno nuovo, poi riesegui create_invites solo con quel nome.
-delete from participants where name = 'Anna Blu';
-
--- Annullare una conferma di ricezione data per errore.
-update deliveries set received_hour = null
-where recipient_id = (select id from participants where name = 'Anna Blu');
-
--- Eliminare un messaggio.
-delete from messages where id = 123;
+-- Correggere un pacco: waiting, shipped o received.
+update deliveries set status = 'shipped' where name = 'Anna';
 ```
 
-## Dizionario
+`supabase/functions/bot/dictionary.json` associa ogni forma comune alle sue varianti in minuscolo; quelle sotto `""` vengono eliminate. Aggiungi i modi di dire del vostro gruppo, esegui `npm test` e ripubblica la funzione.
 
-`dictionary.json` associa una forma comune alle sue varianti, scritte in minuscolo:
+## Quanto è anonimo
 
-```json
-"comunque": ["cmq", "in ogni caso"]
-```
+Gli altri vedono solo il bot, che non salva né registra chi scrive. Restano questi limiti:
 
-Le varianti sotto `""` vengono eliminate. Aggiungi i modi di dire tipici del vostro gruppo: sono quelli che tradiscono di più. Una variante può stare in una sola voce. `npm install` e poi `npm test` controllano che il dizionario sia coerente.
-
-## Quanto è anonima
-
-Accanto ai messaggi non viene salvato l'autore, e l'orario è arrotondato all'ora. Restano però questi limiti:
-
-- **Il dizionario attenua lo stile, non lo cancella.** Contenuto, errori insoliti, dialetto, costruzione delle frasi e genere ("sono stata") possono tradire chi scrive. Rileggi l'anteprima.
-- **Chi ha la chat aperta vede arrivare i messaggi in diretta.** Se siete nella stessa stanza, può collegarli a chi sta scrivendo.
-- **L'organizzatore crea i link**, quindi potrebbe usarli per entrare al posto di altri. Nelle tabelle non trova gli autori, ma i log di Supabase possono contenere indirizzi IP e orari delle richieste.
-- **Il tracking resta sul dispositivo di chi spedisce.** Il server sa solo che un pacco è in viaggio per quella persona. Se si cancellano i dati del browser, il numero va recuperato dal corriere. Chi apre "Segui su 17TRACK" lo comunica a quel sito.
-- **Un link inoltrato fa entrare chi lo riceve.**
-- Il limite antispam è di 200 messaggi l'ora per tutta la stanza: uno personale richiederebbe di registrare chi scrive.
-
-Nel piano gratuito Supabase mette in pausa i progetti inattivi da circa una settimana. I messaggi restano, ma il progetto va riattivato dalla dashboard.
+- Telegram e il server ricevono il testo originale e l'identità di chi scrive. Chi gestisce il bot potrebbe modificarlo per registrarli.
+- Il dizionario attenua lo stile ma non lo cancella: contenuto, dialetto e genere ("sono stata") possono tradire.
+- L'ora di pubblicazione è visibile: chi vede qualcuno online in quel momento può fare ipotesi.

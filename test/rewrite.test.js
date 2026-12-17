@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createRewriter } from './rewrite.js';
+import { createRewriter } from '../supabase/functions/bot/rewrite.js';
 
-const dictionary = JSON.parse(readFileSync(new URL('./dictionary.json', import.meta.url), 'utf8'));
+const dictionary = JSON.parse(readFileSync(new URL('../supabase/functions/bot/dictionary.json', import.meta.url), 'utf8'));
 const rewrite = createRewriter(dictionary);
 
 test('stili diversi convergono sullo stesso testo', () => {

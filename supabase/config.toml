@@ -1,0 +1,5 @@
+project_id = "bot-anonimo"
+
+# Telegram non ha un JWT Supabase: la funzione controlla da sé la firma del webhook.
+[functions.bot]
+verify_jwt = false

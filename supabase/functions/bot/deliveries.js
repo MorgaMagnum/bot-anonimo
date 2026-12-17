@@ -1,4 +1,4 @@
-// Funzioni pure sulle consegne. Riga: { id, name, is_me, status, received_hour }.
+// Funzioni pure sulle consegne. Riga: { id, name, status }.
 
 const INTENT_PATTERNS = {
   received: /^(?:(?:ho ricevuto|mi è arrivato|è arrivato|ricevuto) (?:il |un )?(?:mio )?(?:pacco|regalo)|(?:il (?:mio )?)?(?:pacco|regalo) (?:mi )?è arrivato)\.$/i,
@@ -12,11 +12,11 @@ export function detectIntent(rewritten) {
   return Object.keys(INTENT_PATTERNS).find((intent) => INTENT_PATTERNS[intent].test(command)) ?? null;
 }
 
-export function summarize(deliveries) {
+export function summaryText(deliveries) {
   const namesWith = (status) => deliveries.filter((row) => row.status === status).map((row) => row.name);
   const groups = [
     ['Ricevuti', namesWith('received')],
-    ['In viaggio', namesWith('shipped')],
+    ['In transito', namesWith('shipped')],
     ['Non ancora spediti', namesWith('waiting')],
   ];
   const received = groups[0][1].length;
@@ -24,22 +24,16 @@ export function summarize(deliveries) {
     received === deliveries.length && received > 0
       ? 'Tutti i pacchi sono arrivati.'
       : `Pacchi arrivati: ${received} su ${deliveries.length}.`;
-  return { headline, groups: groups.filter(([, names]) => names.length > 0) };
+  return [
+    headline,
+    ...groups.filter(([, names]) => names.length > 0).map(([label, names]) => `${label}: ${names.join(', ')}.`),
+  ].join('\n');
 }
 
-export const summaryLines = ({ headline, groups }) => [
-  headline,
-  ...groups.map(([label, names]) => `${label}: ${names.join(', ')}.`),
-];
-
-export const announcements = (deliveries) =>
-  deliveries
-    .filter((row) => row.status === 'received')
-    .sort((a, b) => new Date(a.received_hour) - new Date(b.received_hour))
-    .map((row) => ({ body: `${row.name} ha ricevuto il pacco.`, sentHour: row.received_hour }));
-
-/** Restituisce il tracking ripulito, oppure null se non è plausibile. */
+/** Restituisce il tracking se il messaggio è solo un codice (almeno 5 cifre), altrimenti null. */
 export function parseTracking(text) {
   const tracking = text.replace(/\s+/g, '').toUpperCase();
-  return /^[A-Z0-9-]{6,40}$/.test(tracking) ? tracking : null;
+  const isCode = /^[A-Z0-9-]{8,40}$/.test(tracking) && (tracking.match(/\d/g) ?? []).length >= 5;
+  const hasWords = /\p{L}{4,}/u.test(text);
+  return isCode && !hasWords ? tracking : null;
 }
