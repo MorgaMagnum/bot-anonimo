@@ -23,6 +23,20 @@ const WELCOME = [
   'Posso mandare solo testo: foto, vocali e adesivi ti farebbero riconoscere.',
 ].join('\n\n');
 
+const GROUP_MENU_TEXT = [
+  'Qui scrive solo Babbo Bot.',
+  'Usa i pulsanti: si apre la chat privata col bot e nessuno vede chi li ha premuti.',
+].join('\n\n');
+const groupMenuKeyboard = (username) => {
+  const link = (text, start) => [{ text, url: `https://t.me/${username}?start=${start}` }];
+  return { inline_keyboard: [
+    link('Scrivi un messaggio anonimo', 'scrivi'),
+    link('Ho spedito il pacco', 'ship'),
+    link('Ho ricevuto il pacco', 'recv'),
+    link('Riassunto consegne', 'riassunto'),
+  ] };
+};
+
 /** "-100123" oppure "-100123:45" per un argomento del gruppo. */
 export function parseTarget(value) {
   const match = /^(-\d+)(?::(\d+))?$/.exec(value?.trim() ?? '');
@@ -52,20 +66,33 @@ export function createBot({ telegram, store, rewrite, group, deliveries }) {
   }
 
   async function handleGroupMessage(message) {
-    const command = /^\/(id|riassunto)(?:@\w+)?$/.exec(message.text ?? '')?.[1];
+    const command = /^\/(id|riassunto|menu)(?:@\w+)?$/.exec(message.text ?? '')?.[1];
     const thread = message.is_topic_message ? message.message_thread_id : undefined;
     const here = { chat_id: message.chat.id, ...(thread && { message_thread_id: thread }) };
     if (command === 'id') await send(here, `ID: ${message.chat.id}${thread ? `:${thread}` : ''}`);
     if (command === 'riassunto' && message.chat.id === group?.chat_id) {
       await send(here, summaryText(await store.list()));
     }
+    // Nel gruppo scrivono solo gli amministratori, quindi solo loro possono chiederlo.
+    if (command === 'menu' && message.chat.id === group?.chat_id) {
+      const { username } = await telegram('getMe', {});
+      const menu = await send(here, GROUP_MENU_TEXT, groupMenuKeyboard(username));
+      await telegram('pinChatMessage', { chat_id: message.chat.id, message_id: menu.message_id, disable_notification: true });
+    }
   }
+
+  const askWho = async (here, kind) =>
+    send(here, PICKERS[kind].title, pickerKeyboard(kind, await store.list(), 0));
 
   async function handlePrivateMessage(message) {
     const here = { chat_id: message.chat.id };
     if (!group || !deliveries) return send(here, 'Non sono ancora collegato al gruppo.');
     if (!(await isMember(message.from.id))) return send(here, 'Posso parlare solo con chi è nel gruppo del Secret Santa.');
     if (!message.text) return send(here, 'Posso mandare solo testo, così nessuno ti riconosce.');
+    const shortcut = /^\/start (scrivi|ship|recv|riassunto)$/.exec(message.text)?.[1];
+    if (shortcut === 'scrivi') return send(here, 'Scrivimi qui il messaggio: te lo mostro riscritto prima di pubblicarlo.', MENU);
+    if (shortcut === 'riassunto') return send(here, summaryText(await store.list()), MENU);
+    if (shortcut) return askWho(here, shortcut);
     if (/^\/(start|help)\b/.test(message.text)) return send(here, WELCOME, MENU);
     if (/^\/riassunto\b/.test(message.text)) return send(here, summaryText(await store.list()), MENU);
 
@@ -89,8 +116,7 @@ export function createBot({ telegram, store, rewrite, group, deliveries }) {
     const intent = detectIntent(rewritten);
     if (intent === 'summary') return send(here, summaryText(await store.list()), MENU);
     if (intent) {
-      const kind = intent === 'shipped' ? 'ship' : 'recv';
-      return send(here, PICKERS[kind].title, pickerKeyboard(kind, await store.list(), 0));
+      return askWho(here, intent === 'shipped' ? 'ship' : 'recv');
     }
     if (!rewritten) return send(here, 'Non resta nulla da pubblicare: aggiungi qualche parola.');
     if (rewritten.length > MAX_LENGTH) return send(here, `Troppo lungo: massimo ${MAX_LENGTH} caratteri.`);

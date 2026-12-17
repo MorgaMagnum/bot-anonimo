@@ -24,7 +24,9 @@ function setup({ member = { status: 'member' }, failOn } = {}) {
       if (texts.get(params.message_id) === params.text) throw new Error('message is not modified');
       texts.set(params.message_id, params.text);
     }
+    if (method === 'getMe') return { username: 'prova_bot' };
     calls.push({ method, ...params });
+    return { message_id: 42 };
   };
   const store = {
     list: async () => people,
@@ -137,4 +139,21 @@ test('nel gruppo risponde solo ai comandi', async () => {
   assert.equal(bot.calls[0].text, 'ID: -100:7');
   await bot.handle({ message: { chat, text: '/riassunto' } });
   assert.match(bot.calls[1].text, /In transito: Carla/);
+});
+
+test('il menu del gruppo viene fissato e apre il bot sulla scelta giusta', async () => {
+  const bot = setup();
+  await bot.handle({ message: { chat: { id: -100, type: 'supergroup' }, text: '/menu' } });
+  const links = bot.calls[0].reply_markup.inline_keyboard.flat().map((item) => item.url);
+  assert.equal(links[1], 'https://t.me/prova_bot?start=ship');
+  assert.deepEqual([bot.calls[1].method, bot.calls[1].message_id], ['pinChatMessage', 42]);
+
+  const answers = { scrivi: /Scrivimi qui/, ship: /spedito a:$/, recv: /ricevuto da:$/, riassunto: /^Pacchi arrivati/ };
+  for (const link of links) {
+    const start = link.split('start=')[1];
+    await bot.write(`/start ${start}`);
+    assert.match(bot.calls.at(-1).text, answers[start]);
+  }
+  await bot.handle({ message: { chat: { id: -999, type: 'supergroup' }, text: '/menu' } });
+  assert.equal(bot.calls.length, 6);
 });

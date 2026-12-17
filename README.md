@@ -22,6 +22,8 @@ Può usarlo solo chi è nel gruppo. Chiunque nel gruppo può segnare un pacco pe
 4. Apri `https://RIFERIMENTO.supabase.co/functions/v1/bot`: deve rispondere "Bot collegato a Telegram."
 5. Aggiungi il bot al gruppo come amministratore e scrivi `/id` nella chat e nell'argomento (o gruppo) delle consegne. Salva gli ID nei segreti `GROUP_CHAT` e `DELIVERIES_CHAT`.
 
+6. Nel gruppo togli ai membri il permesso di scrivere e invia `/menu`: il bot pubblica e fissa i pulsanti (serve il permesso di fissare messaggi).
+
 ## Gestione (SQL Editor)
 
 ```sql
