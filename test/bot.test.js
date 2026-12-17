@@ -42,7 +42,11 @@ function setup({ member = { status: 'member' }, failOn } = {}) {
   const chat = { id: USER, type: 'private' };
   return {
     calls,
-    write: (text) => handle({ message: { chat, from: { id: USER, first_name: 'Segreto' }, text } }),
+    write: (text, question) =>
+      handle({ message: {
+        chat, from: { id: USER, first_name: 'Segreto' }, text,
+        ...(question && { reply_to_message: { text: question } }),
+      } }),
     press: (data, text = 'x') =>
       handle({ callback_query: { id: 'c', from: { id: USER }, data, message: { chat, message_id: 5, text } } }),
     handle,
@@ -105,9 +109,22 @@ test('la spedizione non viene annunciata e il tracking resta privato', async () 
   await bot.write('ho spedito il pacco');
   assert.equal(bot.calls.at(-1).text, 'Il pacco è stato spedito a:');
   await bot.press('ship:ok:1');
-  assert.match(bot.calls.at(-1).text, /Anna è in transito/);
+  assert.match(bot.calls.at(-2).text, /Anna è in transito/);
+  const question = bot.calls.at(-1);
+  assert.match(question.text, /Pacco per: Anna$/);
+  assert.equal(question.reply_markup.force_reply, true);
+
+  await bot.write('non ce l\'ho', question.text);
+  assert.equal(bot.calls.at(-1).text, question.text);
+  await bot.write('m1 123456789', question.text);
+  assert.match(bot.calls.at(-1).text, /^Pacco per Anna\nM1123456789\n/);
+  assert.match(bot.calls.at(-1).reply_markup.inline_keyboard[0][0].url, /gls-group\.com\/.*match=M1123456789$/);
+
   await bot.write('1z 999 aa1 01');
-  assert.match(bot.calls.at(-1).reply_markup.inline_keyboard[0][0].url, /nums=1Z999AA101$/);
+  assert.match(bot.calls.at(-1).text, /^Il tuo pacco\n1Z999AA101\n/);
+  await bot.write('eccolo www.gls-italy.com/it/cerca?n=M1123');
+  assert.deepEqual(bot.calls.at(-1).reply_markup.inline_keyboard,
+    [[{ text: 'Segui il pacco', url: 'https://www.gls-italy.com/it/cerca?n=M1123' }]]);
   assert.deepEqual(bot.toGroup(), []);
 });
 

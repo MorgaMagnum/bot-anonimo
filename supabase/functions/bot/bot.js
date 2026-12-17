@@ -1,9 +1,12 @@
 // Logica del bot. Non salva e non registra mai chi scrive: l'identità serve solo,
 // per la durata della richiesta, a controllare che la persona sia nel gruppo.
-import { detectIntent, parseTracking, summaryText } from './deliveries.js';
+import {
+  detectIntent, findCourierLink, parseRequestedCode, parseTracking, summaryText, trackingButtons,
+} from './deliveries.js';
 
 const MAX_LENGTH = 1000;
 const PREVIEW_PREFIX = 'In Chat scriverò:\n\n';
+const ASK_TRACKING_PREFIX = 'Incolla qui il tracking o il link del corriere. Pacco per: ';
 const PICKERS = {
   ship: { title: 'Il pacco è stato spedito a:', status: 'shipped' },
   recv: { title: 'Il pacco è stato ricevuto da:', status: 'received' },
@@ -66,11 +69,20 @@ export function createBot({ telegram, store, rewrite, group, deliveries }) {
     if (/^\/(start|help)\b/.test(message.text)) return send(here, WELCOME, MENU);
     if (/^\/riassunto\b/.test(message.text)) return send(here, summaryText(await store.list()), MENU);
 
-    const tracking = parseTracking(message.text);
+    // Il nome sta nella domanda a cui si risponde: il bot non deve salvare nulla.
+    const question = message.reply_to_message?.text ?? '';
+    const name = question.startsWith(ASK_TRACKING_PREFIX) ? question.slice(ASK_TRACKING_PREFIX.length) : null;
+    const tracking =
+      findCourierLink(message.text) ?? (name ? parseRequestedCode(message.text) : parseTracking(message.text));
     if (tracking) {
-      return send(here, `Tracking ${tracking}: resta in questa chat privata, non lo pubblico.`, {
-        inline_keyboard: [[{ text: 'Segui su 17TRACK', url: `https://t.17track.net/it#nums=${tracking}` }]],
+      const title = name ? `Pacco per ${name}` : 'Il tuo pacco';
+      return send(here, `${title}\n${tracking}\n\nResta in questa chat privata: non lo pubblico.`, {
+        inline_keyboard: trackingButtons(tracking),
       });
+    }
+    if (name) {
+      await send(here, 'Non sembra un tracking: servono da 5 a 40 lettere, numeri o trattini.');
+      return askTracking(here, name);
     }
 
     const rewritten = rewrite(message.text);
@@ -104,11 +116,15 @@ export function createBot({ telegram, store, rewrite, group, deliveries }) {
     }
   }
 
-  async function confirmDelivery(kind, id, edit) {
+  const askTracking = (here, name) =>
+    send(here, ASK_TRACKING_PREFIX + name, { force_reply: true, input_field_placeholder: 'Tracking o link' });
+
+  async function confirmDelivery(kind, id, edit, here) {
     const name = await store.setStatus(id, PICKERS[kind].status);
     if (!name) return edit('Risultava già segnato: non cambia nulla.');
     if (kind === 'ship') {
-      return edit(`Segnato: il pacco per ${name} è in transito. Se vuoi, mandami qui il numero di tracking per seguirlo: non lo pubblico.`);
+      await edit(`Segnato: il pacco per ${name} è in transito.`);
+      return askTracking(here, name);
     }
     await edit(`Segnato: ${name} ha ricevuto il pacco.`);
     return send(deliveries, `${name} ha ricevuto il pacco.\n\n${summaryText(await store.list())}`);
@@ -126,7 +142,7 @@ export function createBot({ telegram, store, rewrite, group, deliveries }) {
     await answer();
     if (data === 'cancel') return edit('Annullato.');
     if (data === 'publish') return publish(message.text, edit);
-    if (action === 'ok') return confirmDelivery(kind, Number(rawId), edit);
+    if (action === 'ok') return confirmDelivery(kind, Number(rawId), edit, { chat_id: message.chat.id });
     if (action === 'pick') {
       const keyboard = pickerKeyboard(kind, await store.list(), Number(rawId));
       return edit(PICKERS[kind].title, keyboard).catch((error) => {

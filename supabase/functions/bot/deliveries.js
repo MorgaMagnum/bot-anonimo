@@ -30,6 +30,30 @@ export function summaryText(deliveries) {
   ].join('\n');
 }
 
+const COURIER_LINK =
+  /(?<![\w.-])(?:https?:\/\/)?(?:[\w-]+\.)*(?:gls-italy\.com|gls-group\.(?:com|eu)|poste\.it|sda\.it|brt\.it|inpost\.it|dhl\.(?:com|it|de)|ups\.com|fedex\.com|17track\.net)(?![\w.-])(?:[/?#]\S*)?/i;
+
+/** Primo link di un corriere nel testo, oppure null. */
+export function findCourierLink(text) {
+  const link = COURIER_LINK.exec(text)?.[0];
+  return link ? `https://${link.replace(/^https?:\/\//i, '')}` : null;
+}
+
+export function trackingButtons(codeOrLink) {
+  if (codeOrLink.startsWith('https://')) return [[{ text: 'Segui il pacco', url: codeOrLink }]];
+  const code = encodeURIComponent(codeOrLink);
+  return [
+    [{ text: 'Segui su GLS', url: `https://gls-group.com/IT/it/servizi-online/ricerca-spedizioni?match=${code}` }],
+    [{ text: 'Altri corrieri (17TRACK)', url: `https://t.17track.net/it#nums=${code}` }],
+  ];
+}
+
+/** Codice scritto in risposta alla richiesta di tracking: lì basta che sia plausibile. */
+export function parseRequestedCode(text) {
+  const code = text.replace(/\s+/g, '').toUpperCase();
+  return /^(?=.*\d)[A-Z0-9-]{5,40}$/.test(code) ? code : null;
+}
+
 /** Restituisce il tracking se il messaggio è solo un codice (almeno 5 cifre), altrimenti null. */
 export function parseTracking(text) {
   const tracking = text.replace(/\s+/g, '').toUpperCase();

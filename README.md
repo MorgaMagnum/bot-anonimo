@@ -4,6 +4,7 @@ Bot Telegram per il Secret Santa. Ognuno gli scrive in privato e il bot:
 
 - riscrive il messaggio con un dizionario, mostra l'anteprima e lo pubblica nel gruppo senza dire chi lo manda;
 - segna i pacchi con due riquadri, "Il pacco è stato spedito a:" e "Il pacco è stato ricevuto da:";
+- dopo una spedizione chiede tracking o link del corriere e risponde in privato con un pulsante per seguire il pacco, senza pubblicarlo né salvarlo nel database;
 - annuncia i pacchi ricevuti, con il riassunto di chi lo ha ricevuto e di chi lo ha ancora in transito (anche con `/riassunto`).
 
 Può usarlo solo chi è nel gruppo. Chiunque nel gruppo può segnare un pacco per chiunque.
